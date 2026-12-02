@@ -1,0 +1,17 @@
+[project]
+name = "iotac"
+version = "0.1.0"
+description = "Hybrid RBAC + ABAC dynamic access control for MQTT IoT device fleets (Bachelor's thesis reference implementation)"
+requires-python = ">=3.11"
+dependencies = []  # core is stdlib-only; FastAPI/Redis/paho-mqtt adapters come later
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

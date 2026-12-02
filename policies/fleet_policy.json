@@ -1,0 +1,89 @@
+{
+  "version": "2026.12.1",
+  "roles": {
+    "sensor": {
+      "permissions": [
+        ["publish",   "fleet/{subject.site}/{subject.id}/telemetry"],
+        ["subscribe", "fleet/{subject.site}/{subject.id}/cmd/#"],
+        ["subscribe", "ota/{subject.site}/{subject.id}/#"],
+        ["publish",   "ota/{subject.site}/{subject.id}/status"]
+      ]
+    },
+    "actuator": {
+      "inherits": ["sensor"],
+      "permissions": [
+        ["publish", "fleet/{subject.site}/{subject.id}/state"]
+      ]
+    },
+    "gateway": {
+      "permissions": [
+        ["subscribe", "fleet/{subject.site}/+/telemetry"],
+        ["publish",   "fleet/{subject.site}/{subject.id}/telemetry"]
+      ]
+    },
+    "operator": {
+      "permissions": [
+        ["subscribe", "fleet/{subject.site}/#"],
+        ["publish",   "fleet/{subject.site}/+/cmd/#"]
+      ]
+    },
+    "fleet_admin": {
+      "inherits": ["operator"],
+      "permissions": [
+        ["subscribe", "fleet/#"],
+        ["publish",   "fleet/+/+/cmd/#"],
+        ["publish",   "ota/#"]
+      ]
+    }
+  },
+  "constraints": [
+    {
+      "id": "subject-active",
+      "description": "Quarantined or revoked subjects get nothing.",
+      "all": [{"attr": "subject.status", "op": "in", "value": ["active"]}],
+      "on_violation": ["alert:soc"]
+    },
+    {
+      "id": "device-trust",
+      "description": "Devices need a minimum dynamic trust score.",
+      "target": {"subject_types": ["device"]},
+      "all": [{"attr": "subject.trust_score", "op": "gte", "value": 0.6}]
+    },
+    {
+      "id": "gateway-trust",
+      "description": "Gateways aggregate many devices, so they need a higher trust score.",
+      "target": {"roles": ["gateway"]},
+      "all": [{"attr": "subject.trust_score", "op": "gte", "value": 0.8}]
+    },
+    {
+      "id": "firmware-compliance",
+      "description": "Only signed, current firmware may use the data plane; the OTA plane stays open so devices can update.",
+      "target": {"subject_types": ["device"], "resources": ["fleet/#"]},
+      "all": [
+        {"attr": "subject.firmware_signed", "op": "eq", "value": true},
+        {"attr": "subject.firmware_version", "op": "version_gte", "value": "2.4.0"}
+      ]
+    },
+    {
+      "id": "device-network-binding",
+      "description": "A device must connect from its provisioned subnet (stolen-credential mitigation).",
+      "target": {"subject_types": ["device"]},
+      "all": [{"attr": "env.source_ip", "op": "in_cidr", "value": {"attr": "subject.allowed_cidr"}}]
+    },
+    {
+      "id": "operator-command-mfa",
+      "description": "Humans sending commands must have authenticated with MFA from the management VLAN.",
+      "target": {"subject_types": ["user"], "actions": ["publish"]},
+      "all": [
+        {"attr": "env.mfa", "op": "eq", "value": true},
+        {"attr": "env.source_ip", "op": "in_cidr", "value": ["10.10.0.0/16"]}
+      ]
+    },
+    {
+      "id": "firmware-maintenance-window",
+      "description": "Firmware/OTA commands only in the night maintenance window.",
+      "target": {"subject_types": ["user"], "actions": ["publish"], "resources": ["fleet/+/+/cmd/firmware", "ota/#"]},
+      "all": [{"attr": "env.time", "op": "time_between", "value": ["22:00", "06:00"]}]
+    }
+  ]
+}
